@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Organizations Map</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+  <style>
+    html, body, #map { height: 100%; margin: 0; }
+    .popup-title { font-weight: bold; }
+    .popup-org { margin: 2px 0; }
+    .legend { background: white; padding: 8px 10px; border-radius: 6px; line-height: 1.4; font-size: 13px; }
+    .legend h4 { margin: 0 0 5px; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+  <script>
+    var map = L.map('map').setView([36.5, -119.5], 6);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(map);
+
+    function getColor(cat) {
+      switch(cat) {
+        case "City Agency": return "blue";
+        case "Business District": return "orange";
+        case "University": return "red";
+        case "NGO": return "green";
+        default: return "gray";
+      }
+    }
+
+    var groups = {
+      "City Agency": L.layerGroup().addTo(map),
+      "Business District": L.layerGroup().addTo(map),
+      "University": L.layerGroup().addTo(map),
+      "NGO": L.layerGroup().addTo(map)
+    };
+
+    fetch('data.geojson')
+      .then(res => res.json())
+      .then(data => {
+        L.geoJSON(data, {
+          pointToLayer: function (feature, latlng) {
+            return L.circleMarker(latlng, {
+              radius: 7,
+              fillColor: getColor(feature.properties.category),
+              color: "#fff",
+              weight: 1,
+              opacity: 1,
+              fillOpacity: 0.85
+            });
+          },
+          onEachFeature: function (feature, layer) {
+            const p = feature.properties;
+            let html = `
+              <div class="popup">
+                <div class="popup-title">${p.name}</div>
+                <div class="popup-org">${p.org_name}</div>
+                ${p.website && p.website !== "#" ? `<a href="${p.website}" target="_blank">Website</a>` : "<em>No website</em>"}
+                <div style="margin-top:4px; font-size:12px; opacity:0.7">${p.category}</div>
+              </div>`;
+            layer.bindPopup(html);
+            if (groups[p.category]) groups[p.category].addLayer(layer);
+          }
+        });
+
+        const allLayers = L.featureGroup(Object.values(groups));
+        try { map.fitBounds(allLayers.getBounds(), { padding: [20,20] }); } catch(e) {}
+      });
+
+    // Legend
+    var legend = L.control({position: 'bottomleft'});
+    legend.onAdd = function () {
+      var div = L.DomUtil.create('div', 'legend');
+      div.innerHTML = `
+        <h4>Categories</h4>
+        <div><span style="background:blue; width:12px; height:12px; display:inline-block; margin-right:4px"></span> City Agency</div>
+        <div><span style="background:orange; width:12px; height:12px; display:inline-block; margin-right:4px"></span> Business District</div>
+        <div><span style="background:red; width:12px; height:12px; display:inline-block; margin-right:4px"></span> University</div>
+        <div><span style="background:green; width:12px; height:12px; display:inline-block; margin-right:4px"></span> NGO</div>
+        <div><span style="background:gray; width:12px; height:12px; display:inline-block; margin-right:4px"></span> Other</div>
+      `;
+      return div;
+    };
+    legend.addTo(map);
+
+    // Layer toggles
+    L.control.layers(null, groups, {collapsed: false}).addTo(map);
+  </script>
+</body>
+</html>
